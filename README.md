@@ -13,13 +13,7 @@ A low-level allocation benchmark comparing Rust's system allocator against a cus
 - [Technical overview](#technical-overview)
 - [Why this exists](#why-this-exists)
 - [Architecture](#architecture)
-- [Methodology](#methodology)
-- [Results](#results)
 - [Build and run](#build-and-run)
-- [Criterion benchmarks](#criterion-benchmarks)
-- [Project structure](#project-structure)
-- [Limitations](#limitations)
-- [Contact](#contact)
 
 ## Technical overview
 
@@ -101,3 +95,14 @@ Allocation flow:
                         |
                         v
                   Deallocation
+```
+
+## Build and run
+
+```bash
+cargo test
+cargo build --release
+./target/release/vanta-rust-bench
+```
+
+`cargo bench` runs the Criterion harness in `benches/alloc_bench.rs`. The binary prints timings from the machine it is run on. This file does not record them.

@@ -1,4 +1,5 @@
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::hint::black_box;
 use std::time::Instant;
 use vanta_rust_bench::DeterministicAllocator;
 
@@ -6,16 +7,16 @@ fn main() {
     const ITERATIONS: usize = 100_000;
     const ARENA_SIZE: usize = ITERATIONS * 128;
 
-    // Keep the large arena on the heap, not the stack.
-    let arena = Box::new(DeterministicAllocator::<ARENA_SIZE>::new());
+    // The arena is ~12MB. `boxed` zero-fills it on the heap; `Box::new`
+    // would materialize that array on the stack first.
+    let arena = DeterministicAllocator::<ARENA_SIZE>::boxed();
 
-    let layout = Layout::from_size_align(64, 8)
-        .expect("Invalid allocation layout");
+    let layout = Layout::from_size_align(64, 8).expect("Invalid allocation layout");
 
     let start = Instant::now();
 
     for _ in 0..ITERATIONS {
-        let ptr = unsafe { System.alloc(layout) };
+        let ptr = black_box(unsafe { System.alloc(layout) });
 
         if ptr.is_null() {
             panic!("System allocation failed");
@@ -31,7 +32,7 @@ fn main() {
     let start = Instant::now();
 
     for _ in 0..ITERATIONS {
-        arena.allocate(layout).expect("Arena exhausted");
+        black_box(arena.allocate(layout).expect("Arena exhausted"));
     }
 
     let arena_elapsed = start.elapsed();
