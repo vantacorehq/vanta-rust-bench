@@ -266,7 +266,9 @@ mod tests {
         const THREADS: usize = 8;
         const PER_THREAD: usize = 512;
         const BLOCK_SIZE: usize = 64;
-        let arena = Arc::new(DeterministicAllocator::<{ THREADS * PER_THREAD * BLOCK_SIZE + 4096 }>::new());
+        let arena = Arc::new(DeterministicAllocator::<
+            { THREADS * PER_THREAD * BLOCK_SIZE + 4096 },
+        >::new());
         let layout = Layout::from_size_align(BLOCK_SIZE, 16).unwrap();
         let handles: Vec<_> = (0..THREADS)
             .map(|_| {
