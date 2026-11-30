@@ -6,6 +6,7 @@
 
 use std::alloc::{alloc_zeroed, handle_alloc_error, GlobalAlloc, Layout};
 use std::cell::UnsafeCell;
+use std::fmt;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -15,6 +16,17 @@ pub enum AllocError {
     Exhausted,
     AddressOverflow,
 }
+
+impl fmt::Display for AllocError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exhausted => f.write_str("arena capacity exhausted"),
+            Self::AddressOverflow => f.write_str("arena address calculation overflowed"),
+        }
+    }
+}
+
+impl std::error::Error for AllocError {}
 
 /// Fixed-capacity deterministic arena allocator.
 ///
@@ -97,7 +109,9 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
     /// # Safety
     ///
     /// The caller must ensure that no outstanding pointers into the arena
-    /// are used after this call.
+    /// are used after this call, and that no allocation operation is running
+    /// concurrently with the reset. Resetting while another allocation is in
+    /// flight can cause two callers to receive overlapping memory ranges.
     #[inline]
     pub unsafe fn reset(&self) {
         self.cursor.store(0, Ordering::Release);
@@ -243,6 +257,37 @@ mod tests {
             lo + layout.size() <= hi,
             "ranges overlap: {first:#x} and {second:#x}"
         );
+    }
+
+    #[test]
+    fn concurrent_allocations_do_not_overlap() {
+        use std::sync::Arc;
+        use std::thread;
+
+        const THREADS: usize = 8;
+        const PER_THREAD: usize = 512;
+        const BLOCK_SIZE: usize = 64;
+        let arena = Arc::new(DeterministicAllocator::<{ THREADS * PER_THREAD * BLOCK_SIZE + 4096 }>::new());
+        let layout = Layout::from_size_align(BLOCK_SIZE, 16).unwrap();
+        let handles: Vec<_> = (0..THREADS)
+            .map(|_| {
+                let arena = Arc::clone(&arena);
+                thread::spawn(move || {
+                    (0..PER_THREAD)
+                        .map(|_| arena.allocate(layout).unwrap() as usize)
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut addresses: Vec<usize> = handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect();
+        addresses.sort_unstable();
+        assert_eq!(addresses.len(), THREADS * PER_THREAD);
+        for pair in addresses.windows(2) {
+            assert!(pair[1] - pair[0] >= BLOCK_SIZE, "overlapping allocations");
+        }
     }
 
     #[test]
