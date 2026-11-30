@@ -77,10 +77,6 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
     /// zeroed heap allocation is a valid value. Use this for large capacities.
     pub fn boxed() -> Box<Self> {
         let layout = Layout::new::<Self>();
-        assert!(
-            layout.size() > 0,
-            "zero-capacity arena has nothing to allocate"
-        );
         unsafe {
             let ptr = alloc_zeroed(layout);
             if ptr.is_null() {
