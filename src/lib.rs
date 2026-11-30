@@ -9,8 +9,15 @@ use std::cell::UnsafeCell;
 use std::ptr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+/// Allocation failure for the fixed-capacity arena.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AllocError {
+    Exhausted,
+    AddressOverflow,
+}
+
 /// Fixed-capacity deterministic arena allocator.
-///
+
 /// `CAPACITY` is the total number of bytes the arena can hold.
 /// Allocation is performed by atomically advancing a cursor and returning
 /// a pointer into the internal buffer. Alignment is respected for every
@@ -35,6 +42,12 @@ pub struct DeterministicAllocator<const CAPACITY: usize> {
 // fixed buffer. Concurrent access is synchronized by the atomic cursor.
 unsafe impl<const CAPACITY: usize> Sync for DeterministicAllocator<CAPACITY> {}
 unsafe impl<const CAPACITY: usize> Send for DeterministicAllocator<CAPACITY> {}
+
+impl<const CAPACITY: usize> Default for DeterministicAllocator<CAPACITY> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
     /// Creates a new empty arena.
@@ -94,7 +107,7 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
     ///
     /// Returns `Ok(ptr)` on success or `Err(())` when the arena is exhausted.
     #[inline]
-    pub fn allocate(&self, layout: Layout) -> Result<*mut u8, ()> {
+    pub fn allocate(&self, layout: Layout) -> Result<*mut u8, AllocError> {
         let size = layout.size();
         let align = layout.align();
 
@@ -110,13 +123,13 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
             // array is only as aligned as the struct, so padding is the
             // distance from `base + current` up to the next aligned address.
             let base = self.storage.get() as usize;
-            let start = base.checked_add(current).ok_or(())?;
-            let aligned_addr = start.checked_add(align - 1).ok_or(())? & !(align - 1);
-            let aligned = aligned_addr.checked_sub(base).ok_or(())?;
-            let new_cursor = aligned.checked_add(size).ok_or(())?;
+            let start = base.checked_add(current).ok_or(AllocError::AddressOverflow)?;
+            let aligned_addr = start.checked_add(align - 1).ok_or(AllocError::AddressOverflow)? & !(align - 1);
+            let aligned = aligned_addr.checked_sub(base).ok_or(AllocError::AddressOverflow)?;
+            let new_cursor = aligned.checked_add(size).ok_or(AllocError::AddressOverflow)?;
 
             if new_cursor > CAPACITY {
-                return Err(());
+                return Err(AllocError::Exhausted);
             }
 
             // Try to claim the range.
@@ -147,7 +160,7 @@ unsafe impl<const CAPACITY: usize> GlobalAlloc for DeterministicAllocator<CAPACI
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         match self.allocate(layout) {
             Ok(ptr) => ptr,
-            Err(()) => ptr::null_mut(),
+            Err(_) => ptr::null_mut(),
         }
     }
 
@@ -192,7 +205,7 @@ mod tests {
         let arena = DeterministicAllocator::<128>::new();
         let layout = Layout::from_size_align(100, 1).unwrap();
         assert!(arena.allocate(layout).is_ok());
-        assert_eq!(arena.allocate(layout), Err(()));
+        assert_eq!(arena.allocate(layout), Err(AllocError::Exhausted));
     }
 
     #[test]
