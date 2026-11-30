@@ -53,7 +53,6 @@ pub struct DeterministicAllocator<const CAPACITY: usize> {
 // Safety: the allocator only exposes raw pointers obtained from its own
 // fixed buffer. Concurrent access is synchronized by the atomic cursor.
 unsafe impl<const CAPACITY: usize> Sync for DeterministicAllocator<CAPACITY> {}
-unsafe impl<const CAPACITY: usize> Send for DeterministicAllocator<CAPACITY> {}
 
 impl<const CAPACITY: usize> Default for DeterministicAllocator<CAPACITY> {
     fn default() -> Self {
@@ -100,7 +99,7 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
     /// Returns the number of bytes currently reserved.
     #[inline]
     pub fn used(&self) -> usize {
-        self.cursor.load(Ordering::Relaxed)
+        self.cursor.load(Ordering::Acquire)
     }
 
     /// Resets the arena, making all previously allocated memory available
