@@ -123,10 +123,19 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
             // array is only as aligned as the struct, so padding is the
             // distance from `base + current` up to the next aligned address.
             let base = self.storage.get() as usize;
-            let start = base.checked_add(current).ok_or(AllocError::AddressOverflow)?;
-            let aligned_addr = start.checked_add(align - 1).ok_or(AllocError::AddressOverflow)? & !(align - 1);
-            let aligned = aligned_addr.checked_sub(base).ok_or(AllocError::AddressOverflow)?;
-            let new_cursor = aligned.checked_add(size).ok_or(AllocError::AddressOverflow)?;
+            let start = base
+                .checked_add(current)
+                .ok_or(AllocError::AddressOverflow)?;
+            let aligned_addr = start
+                .checked_add(align - 1)
+                .ok_or(AllocError::AddressOverflow)?
+                & !(align - 1);
+            let aligned = aligned_addr
+                .checked_sub(base)
+                .ok_or(AllocError::AddressOverflow)?;
+            let new_cursor = aligned
+                .checked_add(size)
+                .ok_or(AllocError::AddressOverflow)?;
 
             if new_cursor > CAPACITY {
                 return Err(AllocError::Exhausted);
