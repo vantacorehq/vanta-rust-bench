@@ -3,7 +3,7 @@ use std::hint::black_box;
 use std::time::Instant;
 use vanta_rust_bench::DeterministicAllocator;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     const ITERATIONS: usize = 100_000;
     const ARENA_SIZE: usize = ITERATIONS * 128;
 
@@ -19,7 +19,7 @@ fn main() {
         let ptr = black_box(unsafe { System.alloc(layout) });
 
         if ptr.is_null() {
-            panic!("System allocation failed");
+            return Err("system allocator returned null".into());
         }
 
         unsafe {
@@ -32,7 +32,7 @@ fn main() {
     let start = Instant::now();
 
     for _ in 0..ITERATIONS {
-        black_box(arena.allocate(layout).expect("Arena exhausted"));
+        black_box(arena.allocate(layout)?);
     }
 
     let arena_elapsed = start.elapsed();
@@ -44,4 +44,5 @@ fn main() {
     println!("Arena used:       {} bytes", arena.used());
     println!("Arena capacity:   {} bytes", arena.capacity());
     println!("Timings are local measurements.");
+    Ok(())
 }
