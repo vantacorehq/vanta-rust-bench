@@ -17,7 +17,7 @@ pub enum AllocError {
 }
 
 /// Fixed-capacity deterministic arena allocator.
-
+///
 /// `CAPACITY` is the total number of bytes the arena can hold.
 /// Allocation is performed by atomically advancing a cursor and returning
 /// a pointer into the internal buffer. Alignment is respected for every
