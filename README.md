@@ -28,7 +28,7 @@ A low-level allocation benchmark comparing Rust's system allocator against a cus
 | Memory alignment | Layout-aware |
 | Benchmark framework | Criterion 0.5 |
 | Runtime dependencies | 0 |
-| Benchmark execution | Single-threaded |
+| Benchmark execution | Single-threaded baseline + 8-thread contention runs |
 
 ## Why this exists
 
@@ -105,4 +105,4 @@ cargo build --release
 ./target/release/vanta-rust-bench
 ```
 
-`cargo bench` runs the Criterion harness in `benches/alloc_bench.rs`. The binary prints timings from the machine it is run on. This file does not record them.
+`cargo bench` runs the Criterion harness in `benches/alloc_bench.rs`, including single-threaded allocation comparisons and 8-thread contention runs. Results depend on the target CPU, OS, allocator, and workload; the repository does not publish universal performance claims. The arena's individual deallocation is intentionally a no-op, so compare its bounded-lifetime allocation policy with the system allocator's allocate/free behavior rather than treating the numbers as interchangeable allocator replacements.
