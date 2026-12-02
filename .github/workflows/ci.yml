@@ -26,3 +26,5 @@ jobs:
         run: cargo test --all-targets
       - name: Test release profile
         run: cargo test --release --all-targets
+      - name: Compile Criterion benchmarks
+        run: cargo bench --no-run
