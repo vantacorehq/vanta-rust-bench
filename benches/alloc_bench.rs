@@ -1,6 +1,7 @@
 use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion, Throughput};
 
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::thread;
 use vanta_rust_bench::DeterministicAllocator;
 
 const BATCH_SIZE: usize = 1024;
@@ -70,6 +71,80 @@ fn benchmark_arena(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, benchmark_system, benchmark_arena);
+fn benchmark_system_concurrent(c: &mut Criterion) {
+    const THREADS: usize = 8;
+    const PER_THREAD: usize = 128;
+    let mut group = c.benchmark_group("allocator_contention");
+    group.throughput(Throughput::Elements((THREADS * PER_THREAD) as u64));
+
+    group.bench_function("system_alloc_dealloc_8_threads", |b| {
+        b.iter(|| {
+            thread::scope(|scope| {
+                let handles: Vec<_> = (0..THREADS)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            let layout = allocation_layout();
+                            for _ in 0..PER_THREAD {
+                                let allocation = unsafe { System.alloc(layout) };
+                                assert!(!allocation.is_null(), "system allocator returned null");
+                                black_box(allocation);
+                                unsafe { System.dealloc(allocation, layout) };
+                            }
+                        })
+                    })
+                    .collect();
+                for handle in handles {
+                    handle.join().expect("system allocator worker panicked");
+                }
+            });
+        });
+    });
+
+    group.finish();
+}
+
+fn benchmark_arena_concurrent(c: &mut Criterion) {
+    const THREADS: usize = 8;
+    const PER_THREAD: usize = 128;
+    let mut group = c.benchmark_group("allocator_contention");
+    group.throughput(Throughput::Elements((THREADS * PER_THREAD) as u64));
+
+    group.bench_function("deterministic_arena_alloc_8_threads", |b| {
+        b.iter_batched(
+            || unsafe { ARENA.reset() },
+            |_| {
+                thread::scope(|scope| {
+                    let handles: Vec<_> = (0..THREADS)
+                        .map(|_| {
+                            scope.spawn(|| {
+                                let layout = allocation_layout();
+                                for _ in 0..PER_THREAD {
+                                    let allocation = ARENA
+                                        .allocate(layout)
+                                        .expect("arena capacity exhausted");
+                                    black_box(allocation);
+                                }
+                            })
+                        })
+                        .collect();
+                    for handle in handles {
+                        handle.join().expect("arena allocator worker panicked");
+                    }
+                });
+            },
+            BatchSize::SmallInput,
+        );
+    });
+
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    benchmark_system,
+    benchmark_arena,
+    benchmark_system_concurrent,
+    benchmark_arena_concurrent
+);
 
 criterion_main!(benches);
