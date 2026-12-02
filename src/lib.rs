@@ -114,13 +114,14 @@ impl<const CAPACITY: usize> DeterministicAllocator<CAPACITY> {
 
     /// Attempts to allocate a block with the given layout.
     ///
-    /// Returns `Ok(ptr)` on success or `Err(())` when the arena is exhausted.
+    /// Returns `Ok(ptr)` on success or a typed `AllocError` when the arena is exhausted.
     #[inline]
     pub fn allocate(&self, layout: Layout) -> Result<*mut u8, AllocError> {
         let size = layout.size();
         let align = layout.align();
 
-        // Zero-sized allocations are allowed by the GlobalAlloc contract.
+        // The public arena API also supports zero-sized layouts. The GlobalAlloc
+        // contract itself only supplies non-zero layouts to alloc().
         if size == 0 {
             // Return a dangling but well-aligned non-null pointer.
             return Ok(align as *mut u8);
