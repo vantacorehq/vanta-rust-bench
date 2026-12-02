@@ -119,9 +119,8 @@ fn benchmark_arena_concurrent(c: &mut Criterion) {
                             scope.spawn(|| {
                                 let layout = allocation_layout();
                                 for _ in 0..PER_THREAD {
-                                    let allocation = ARENA
-                                        .allocate(layout)
-                                        .expect("arena capacity exhausted");
+                                    let allocation =
+                                        ARENA.allocate(layout).expect("arena capacity exhausted");
                                     black_box(allocation);
                                 }
                             })
