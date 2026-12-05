@@ -1,4 +1,4 @@
-use criterion::{black_box, criterion_group, criterion_main, BatchSize, Criterion, Throughput};
+use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::thread;
@@ -45,27 +45,20 @@ fn benchmark_arena(c: &mut Criterion) {
     group.throughput(Throughput::Elements(BATCH_SIZE as u64));
 
     group.bench_function("deterministic_arena_alloc_dealloc", |b| {
-        b.iter_batched(
-            || unsafe {
-                ARENA.reset();
-            },
-            |_| {
-                let layout = allocation_layout();
+        b.iter(|| {
+            // Deallocation is intentionally a no-op for this bump arena.
+            // Reset inside each measured iteration so Criterion's batching
+            // cannot exhaust the fixed capacity during warm-up or sampling.
+            unsafe { ARENA.reset() };
+            let layout = allocation_layout();
 
-                for _ in 0..BATCH_SIZE {
-                    let allocation = unsafe { ARENA.alloc(layout) };
-
-                    assert!(!allocation.is_null(), "arena capacity exhausted");
-
-                    black_box(allocation);
-
-                    unsafe {
-                        ARENA.dealloc(allocation, layout);
-                    }
-                }
-            },
-            BatchSize::SmallInput,
-        );
+            for _ in 0..BATCH_SIZE {
+                let allocation = unsafe { ARENA.alloc(layout) };
+                assert!(!allocation.is_null(), "arena capacity exhausted");
+                black_box(allocation);
+                unsafe { ARENA.dealloc(allocation, layout) };
+            }
+        });
     });
 
     group.finish();
@@ -110,29 +103,28 @@ fn benchmark_arena_concurrent(c: &mut Criterion) {
     group.throughput(Throughput::Elements((THREADS * PER_THREAD) as u64));
 
     group.bench_function("deterministic_arena_alloc_8_threads", |b| {
-        b.iter_batched(
-            || unsafe { ARENA.reset() },
-            |_| {
-                thread::scope(|scope| {
-                    let handles: Vec<_> = (0..THREADS)
-                        .map(|_| {
-                            scope.spawn(|| {
-                                let layout = allocation_layout();
-                                for _ in 0..PER_THREAD {
-                                    let allocation =
-                                        ARENA.allocate(layout).expect("arena capacity exhausted");
-                                    black_box(allocation);
-                                }
-                            })
+        b.iter(|| {
+            // Reset only between iterations, never while worker allocations
+            // are in flight. The arena has no per-object reclamation.
+            unsafe { ARENA.reset() };
+            thread::scope(|scope| {
+                let handles: Vec<_> = (0..THREADS)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            let layout = allocation_layout();
+                            for _ in 0..PER_THREAD {
+                                let allocation =
+                                    ARENA.allocate(layout).expect("arena capacity exhausted");
+                                black_box(allocation);
+                            }
                         })
-                        .collect();
-                    for handle in handles {
-                        handle.join().expect("arena allocator worker panicked");
-                    }
-                });
-            },
-            BatchSize::SmallInput,
-        );
+                    })
+                    .collect();
+                for handle in handles {
+                    handle.join().expect("arena allocator worker panicked");
+                }
+            });
+        });
     });
 
     group.finish();
